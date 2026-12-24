@@ -37,6 +37,7 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         Reminder.scheduleAll(this);
+        Brain.askForKey(this);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 
         tts = new TextToSpeech(this, status -> {
@@ -133,7 +134,9 @@ public class MainActivity extends Activity {
             return;
         }
         show(cmd);
-        if (cmd.startsWith("open ")) {
+        if (cmd.startsWith("explain ") || cmd.startsWith("question ")) {
+    Brain.ask(this, heard, this::say);
+   } else if (cmd.startsWith("open ")) {
             openApp(cmd.substring(5).trim());
         } else if (cmd.contains("alarm")) {
             setAlarm(cmd);
@@ -149,7 +152,7 @@ public class MainActivity extends Activity {
         } else if (cmd.contains("jarvis")) {
             say("Yes sir?");
         } else {
-            say("Sorry sir, I can't do that yet.");
+            Brain.ask(this, heard, this::say);
         }
     }
 
@@ -206,8 +209,10 @@ public class MainActivity extends Activity {
     }
 
     private void say(String text) {
-        tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jarvis");
-    }
+    if (ear != null) ear.cancel();
+    tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jarvis");
+    listenLater(1000);
+} 
 
     private void show(String text) {
         Toast.makeText(this, text, Toast.LENGTH_SHORT).show();
