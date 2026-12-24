@@ -6,6 +6,7 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.os.Bundle;
+import android.provider.AlarmClock;
 import android.speech.RecognitionListener;
 import android.speech.RecognizerIntent;
 import android.speech.SpeechRecognizer;
@@ -18,6 +19,8 @@ import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 public class MainActivity extends Activity {
     private TextToSpeech tts;
@@ -26,6 +29,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        Reminder.scheduleAll(this);
 
         tts = new TextToSpeech(this, status -> {
             if (status == TextToSpeech.SUCCESS) {
@@ -46,10 +50,10 @@ public class MainActivity extends Activity {
         root.addView(web);
         setContentView(root);
 
-        requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 1);
+        requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO,
+                "android.permission.POST_NOTIFICATIONS"}, 1);
     }
 
-    // Runs when you tap the circle
     @JavascriptInterface
     public void speak() {
         runOnUiThread(this::listen);
@@ -88,11 +92,53 @@ public class MainActivity extends Activity {
         show(cmd);
         if (cmd.startsWith("open ")) {
             openApp(cmd.substring(5).trim());
+        } else if (cmd.contains("alarm")) {
+            setAlarm(cmd);
+        } else if (cmd.contains("schedule")) {
+            readSchedule();
+        } else if (cmd.contains("finished") || cmd.contains("completed") || cmd.contains("done")) {
+            say("Yes sir. Great job! I am proud of you.");
+        } else if (cmd.contains("goodbye") || cmd.contains("good bye")) {
+            say("Goodbye sir.");
+            moveTaskToBack(true);
         } else if (cmd.contains("time")) {
             say("Sir, it is " + new SimpleDateFormat("h:mm a", Locale.UK).format(new Date()));
         } else {
             say("Sorry sir, I can't do that yet.");
         }
+    }
+
+    private void readSchedule() {
+        StringBuilder s = new StringBuilder("Yes sir. Your schedule today. ");
+        for (String[] item : Reminder.PLAN) {
+            if (item[1].startsWith("Drink")) continue;
+            int h = Integer.parseInt(item[0].substring(0, 2));
+            s.append("At ").append(h > 12 ? h - 12 : h).append(":").append(item[0].substring(3))
+             .append(h < 12 ? " AM. " : " PM. ").append(item[1]).append(" ");
+        }
+        say(s.toString());
+    }
+
+    private void setAlarm(String cmd) {
+        Matcher m = Pattern.compile("(\\d{1,2}?)(?::?(\\d{2}))?(?!\\d)\\s*(a\\.?m|p\\.?m)?").matcher(cmd);
+        if (!m.find()) {
+            say("Sir, please say, set alarm for 8 AM.");
+            return;
+        }
+        int hour = Integer.parseInt(m.group(1));
+        int minute = m.group(2) == null ? 0 : Integer.parseInt(m.group(2));
+        String half = m.group(3);
+        if (half != null && half.startsWith("p") && hour < 12) hour += 12;
+        if (half != null && half.startsWith("a") && hour == 12) hour = 0;
+        if (hour > 23 || minute > 59) {
+            say("Sorry sir, that time is not valid.");
+            return;
+        }
+        startActivity(new Intent(AlarmClock.ACTION_SET_ALARM)
+                .putExtra(AlarmClock.EXTRA_HOUR, hour)
+                .putExtra(AlarmClock.EXTRA_MINUTES, minute)
+                .putExtra(AlarmClock.EXTRA_SKIP_UI, true));
+        say("Yes sir, alarm is set.");
     }
 
     private void openApp(String name) {
@@ -129,4 +175,3 @@ public class MainActivity extends Activity {
         super.onDestroy();
     }
 }
-
