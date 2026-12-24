@@ -6,6 +6,8 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.provider.AlarmClock;
 import android.speech.RecognitionListener;
 import android.speech.RecognizerIntent;
@@ -15,6 +17,7 @@ import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
 import android.widget.FrameLayout;
 import android.widget.Toast;
+import android.view.WindowManager;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
@@ -25,17 +28,22 @@ import java.util.regex.Pattern;
 public class MainActivity extends Activity {
     private TextToSpeech tts;
     private SpeechRecognizer ear;
+    private boolean awake = false;
+    private boolean visible = false;
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private final Runnable again = this::listen;
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         Reminder.scheduleAll(this);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 
         tts = new TextToSpeech(this, status -> {
             if (status == TextToSpeech.SUCCESS) {
                 tts.setLanguage(Locale.UK);
                 tts.setPitch(0.85f);
-                say("Yes sir. I'm Jarvis, at your service.");
+                say("Say, wake up Jarvis.");
             }
         });
 
@@ -54,26 +62,54 @@ public class MainActivity extends Activity {
                 "android.permission.POST_NOTIFICATIONS"}, 1);
     }
 
+    @Override
+    protected void onResume() {
+        super.onResume();
+        visible = true;
+        listenLater(1500);
+    }
+
+    @Override
+    protected void onPause() {
+        visible = false;
+        handler.removeCallbacks(again);
+        if (ear != null) ear.cancel();
+        super.onPause();
+    }
+
+    // Tapping the circle also wakes him
     @JavascriptInterface
     public void speak() {
-        runOnUiThread(this::listen);
+        runOnUiThread(() -> {
+            awake = true;
+            tts.stop();
+            listenLater(100);
+        });
+    }
+
+    private void listenLater(int ms) {
+        handler.removeCallbacks(again);
+        handler.postDelayed(again, ms);
     }
 
     private void listen() {
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 1);
+        if (!visible || checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return;
+        if (tts.isSpeaking()) {
+            listenLater(500);
             return;
         }
-        tts.stop();
         if (ear != null) ear.destroy();
         ear = SpeechRecognizer.createSpeechRecognizer(this);
         ear.setRecognitionListener(new RecognitionListener() {
-            public void onReadyForSpeech(Bundle b) { show("Listening..."); }
             public void onResults(Bundle b) {
                 ArrayList<String> words = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
                 if (words != null && !words.isEmpty()) handle(words.get(0));
+                listenLater(700);
             }
-            public void onError(int error) { say("Sorry sir, I didn't catch that."); show("Error " + error); }
+            public void onError(int error) {
+                listenLater(error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY ? 2000 : 700);
+            }
+            public void onReadyForSpeech(Bundle b) {}
             public void onBeginningOfSpeech() {}
             public void onRmsChanged(float v) {}
             public void onBufferReceived(byte[] b) {}
@@ -89,6 +125,13 @@ public class MainActivity extends Activity {
 
     private void handle(String heard) {
         String cmd = heard.toLowerCase(Locale.ROOT).trim();
+        if (!awake) {
+            if (cmd.contains("jarvis") || cmd.contains("wake up")) {
+                awake = true;
+                say("Yes sir. I'm Jarvis, at your service.");
+            }
+            return;
+        }
         show(cmd);
         if (cmd.startsWith("open ")) {
             openApp(cmd.substring(5).trim());
@@ -99,10 +142,12 @@ public class MainActivity extends Activity {
         } else if (cmd.contains("finished") || cmd.contains("completed") || cmd.contains("done")) {
             say("Yes sir. Great job! I am proud of you.");
         } else if (cmd.contains("goodbye") || cmd.contains("good bye")) {
+            awake = false;
             say("Goodbye sir.");
-            moveTaskToBack(true);
         } else if (cmd.contains("time")) {
             say("Sir, it is " + new SimpleDateFormat("h:mm a", Locale.UK).format(new Date()));
+        } else if (cmd.contains("jarvis")) {
+            say("Yes sir?");
         } else {
             say("Sorry sir, I can't do that yet.");
         }
@@ -170,6 +215,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        handler.removeCallbacks(again);
         if (ear != null) ear.destroy();
         tts.shutdown();
         super.onDestroy();
