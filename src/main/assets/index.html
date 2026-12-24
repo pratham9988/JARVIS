@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+body{margin:0;height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#020a12;color:#2fd8ff;font:18px monospace;text-align:center}
+svg{width:80vmin}
+.r{transform-origin:200px 200px;animation:s 20s linear infinite}
+@keyframes s{to{transform:rotate(360deg)}}
+</style>
+<svg viewBox="0 0 400 400" fill="none" stroke="#2fd8ff" onclick="Android.speak()">
+<circle class="r" cx="200" cy="200" r="175" stroke-width="12" stroke-dasharray="180 40 90 30 300 60"/>
+<circle class="r" style="animation-direction:reverse" cx="200" cy="200" r="148" stroke-width="18" stroke-dasharray="4 8"/>
+<circle class="r" cx="200" cy="200" r="120" stroke-width="3" stroke-dasharray="120 68"/>
+<circle class="r" style="animation-direction:reverse" cx="200" cy="200" r="98" stroke-width="22" stroke-dasharray="30 8.5"/>
+<circle cx="200" cy="200" r="72" fill="#06324a"/>
+<text x="200" y="208" text-anchor="middle" fill="#fff" stroke="none" font-size="22">JARVIS</text>
+</svg>
+<p>At your service, sir</p>
